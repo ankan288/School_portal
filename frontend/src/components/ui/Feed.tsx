@@ -28,45 +28,48 @@ export default function Feed() {
   const [isLiking, setIsLiking] = useState<Record<string, boolean>>({});
   const { user, setAuthModalOpen } = useAuth();
 
-  const fetchPosts = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("posts")
-      .select("id, title, content, type, file_url, status, created_at, likes_count, comments_count, profiles(name)")
-    if (error) {
-      console.error("Supabase fetch error:", error);
-    }
-    if (!error && data) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let mapped = data.map((d: any) => ({
-        ...d,
-        author: d.profiles ? { full_name: d.profiles.name } : null
-      }));
-      if (user?.user_metadata?.role !== "admin") {
-         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-         mapped = mapped.filter((post: any) => !post.status || post.status === "published");
-      }
-      setPosts(mapped);
-
-      if (user) {
-        const { data: userLikes } = await supabase
-          .from('likes')
-          .select('post_id')
-          .eq('user_id', user.id);
-        
-        if (userLikes) {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          setLikedPosts(new Set(userLikes.map((l: any) => l.post_id)));
-        }
-      }
-    }
-    setLoading(false);
-  };
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const readerId = user?.id;
 
   useEffect(() => {
-    fetchPosts();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+    let active = true;
+    const size = 20;
+    async function load() {
+      setLoading(true);
+      setFailed(false);
+      const start = page * size;
+      // Admin moderation has its own view. Only request public items here.
+      const { data, error } = await supabase.from("posts")
+        .select("id, title, content, type, file_url, status, created_at, likes_count, comments_count, profiles(name)")
+        .or("status.is.null,status.eq.published")
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(start, start + size);
+      if (!active) return;
+      if (error) throw error;
+      const rows = data.slice(0, size);
+      const liked = new Set<string>();
+      if (readerId && rows.length) {
+        const result = await supabase.from("likes").select("post_id")
+          .eq("user_id", readerId).in("post_id", rows.map(row => row.id));
+        if (result.error) throw result.error;
+        result.data.forEach(row => liked.add(row.post_id));
+      }
+      if (!active) return;
+      setLikedPosts(liked);
+      setMore(data.length > size);
+      setPosts(rows.map(row => {
+        const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+        return { ...row, author: profile ? { full_name: profile.name } : null };
+      }));
+    }
+    load().catch(() => { if (active) setFailed(true); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [readerId, page, attempt]);
 
   const handleLike = async (postId: string) => {
     if (!user) {
@@ -192,6 +195,8 @@ export default function Feed() {
     );
   }
 
+  if (failed) return <p role="alert">Could not load updates. <button onClick={() => setAttempt(n => n + 1)}>Retry</button></p>;
+  if (!posts.length && page) return <button onClick={() => setPage(0)}>Back to newest updates</button>;
   if (posts.length === 0) {
     return (
       <div className="text-center py-20 bg-white rounded-3xl shadow-sm border border-slate-100 flex flex-col items-center justify-center max-w-3xl mx-auto w-full">
@@ -210,6 +215,12 @@ export default function Feed() {
   const noticePosts = posts.filter(p => p.type === "notice");
 
   return (
+    <>
+    <nav aria-label="Feed pages" className="flex justify-center gap-4 py-4">
+      <button disabled={!page} onClick={() => setPage(page - 1)}>Newer</button>
+      <span>Page {page + 1}</span>
+      <button disabled={!more} onClick={() => setPage(page + 1)}>Older</button>
+    </nav>
     <div className="flex flex-col lg:flex-row gap-8 w-full max-w-[90rem] mx-auto items-start">
       {/* Left Column - Media Posts */}
       <section className="flex-1 flex flex-col gap-8 w-full">
@@ -395,5 +406,6 @@ export default function Feed() {
         </div>
       </aside>
     </div>
+    </>
   );
 }
