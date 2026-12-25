@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/lib/supabase";
+import { Authenticator } from "@/components/ui/Authenticator";
 import { useRouter } from "next/navigation";
 
 export default function ProfilePage() {
@@ -222,21 +223,7 @@ export default function ProfilePage() {
                </p>
              </div>
              
-             <div className="pt-6 border-t border-slate-100 mt-2 flex justify-start">
-               <button 
-                 onClick={async () => {
-                   router.push("/");
-                   await refreshProfile(); // Just to ensure clean state
-                 }}
-                 className="hidden px-5 py-2.5 rounded-xl font-medium transition flex items-center gap-2"
-               ></button>
-               <button 
-                 onClick={async () => {
-                    // Placeholder for future profile-specific logic
-                 }}
-                 className="hidden"
-               ></button> 
-             </div>
+             <Authenticator enroll />
           </div>
         )}
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { Authenticator } from "@/components/ui/Authenticator";
 import { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
@@ -30,6 +31,7 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+  const [gate, setGate] = useState<"checking" | "verify" | "error" | "ready">("checking");
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,26 +50,56 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       .eq("id", currentUser.id)
       .single();
 
-    if (!error && data) {
-      setProfile(data as Profile);
-    }
+    setProfile(!error && data ? data as Profile : null);
     setLoading(false);
   };
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-      fetchProfile(session?.user ?? null);
-    });
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        setUser(session?.user ?? null);
-        fetchProfile(session?.user ?? null);
+    // Defer API work until Supabase releases its auth callback lock.
+    let revision = 0;
+    let activeId: string | null = null;
+    let timer: ReturnType<typeof setTimeout>;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session && session.user.id === activeId &&
+          (event === "TOKEN_REFRESHED" || event === "SIGNED_IN")) return;
+      activeId = session?.user.id ?? null;
+      const ticket = ++revision;
+      clearTimeout(timer);
+      setGate("checking");
+      setProfile(null);
+      setUser(null);
+      setLoading(true);
+      if (!session) {
+        setLoading(false);
+        setGate("ready");
+        return;
       }
-    );
-
-    return () => subscription.unsubscribe();
+      timer = setTimeout(async () => {
+        try {
+          const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (ticket !== revision) return;
+          if (error) throw error;
+          if (data.nextLevel === "aal2" && data.currentLevel !== "aal2") {
+            setGate("verify");
+            return;
+          }
+          const result = await supabase.from("profiles").select("role, name")
+            .eq("id", session.user.id).maybeSingle();
+          if (ticket !== revision) return;
+          setUser(session.user);
+          setProfile(result.data as Profile | null);
+          setLoading(false);
+          setGate("ready");
+        } catch {
+          if (ticket === revision) setGate("error");
+        }
+      }, 0);
+    });
+    return () => {
+      revision++;
+      clearTimeout(timer);
+      subscription.unsubscribe();
+    };
   }, []);
 
   const signOut = async () => {
@@ -77,6 +109,14 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const refreshProfile = async () => {
     if (user) await fetchProfile(user);
   };
+
+  if (gate === "checking") return <p role="status">Checking your session…</p>;
+  if (gate !== "ready") return (
+    <main className="max-w-md mx-auto mt-16 bg-white text-slate-900 rounded-xl p-6">
+      {gate === "verify" ? <Authenticator /> : <p role="alert">Session check failed. Reload to retry.</p>}
+      <button className="mt-4 underline" onClick={signOut}>Sign out</button>
+    </main>
+  );
 
   return (
     <AuthContext.Provider

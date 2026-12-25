@@ -8,7 +8,6 @@ import Preloader from "./Preloader";
 export default function AuthModal() {
   const { isAuthModalOpen, setAuthModalOpen } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -40,16 +39,19 @@ export default function AuthModal() {
       setError(authError.message);
       setLoading(false);
     } else {
-      if (authData.user) {
-        await supabase
-          .from("profiles")
-          .update({ role: isAdmin ? "admin" : "user" })
-          .eq("id", authData.user.id);
+      if (!authData.session) {
+        setLoading(false);
+        setPassword("");
+        setIsLogin(true);
+        setError("Check your email to confirm your account before signing in.");
+        return;
       }
+      setPassword("");
+      const { data: profile } = await supabase.from("profiles")
+        .select("role").eq("id", authData.session.user.id).maybeSingle();
       setLoading(false);
       setAuthModalOpen(false);
-
-      setRedirectUrl(isAdmin ? "/admin" : "/");
+      setRedirectUrl(profile?.role === "admin" ? "/admin" : "/");
       setShowPreloader(true);
     }
   };
@@ -112,19 +114,6 @@ export default function AuthModal() {
               className="border border-gray-300 rounded-md px-3 py-2 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
               placeholder="••••••••"
             />
-          </div>
-
-          <div className="flex items-center gap-2 mt-1 px-1">
-            <input 
-              type="checkbox" 
-              id="admin-check" 
-              checked={isAdmin}
-              onChange={(e) => setIsAdmin(e.target.checked)}
-              className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500 cursor-pointer"
-            />
-            <label htmlFor="admin-check" className="text-sm font-medium text-gray-700 cursor-pointer select-none">
-              Log in as Administrator Faculty
-            </label>
           </div>
 
           <button
