@@ -53,3 +53,27 @@ html { scrollbar-gutter: stable; }
   @keyframes preview-pulse { to { opacity: .21; } }
   .route-preview i { animation: preview-pulse 1s ease-in-out infinite alternate; }
 }
+
+/* Respect the device preference without a client-side theme flash. */
+@media (prefers-color-scheme: dark) {
+  html, body {
+    color-scheme: dark;
+    background-color: #0b1220 !important;
+    color: #e2e8f0 !important;
+  }
+  :is(.bg-white, .bg-slate-50, .bg-gray-50) { background-color: #162235; }
+  :is(.bg-slate-100, .bg-gray-100, .bg-slate-200, .bg-gray-200) { background-color: #24334b; }
+  :is(.text-slate-900, .text-gray-900, .text-slate-800, .text-gray-800) { color: #f1f5f9; }
+  :is(.text-slate-700, .text-gray-700, .text-slate-600, .text-gray-600,
+      .text-slate-500, .text-gray-500) { color: #bccbe0; }
+  :is(.border-slate-100, .border-gray-100, .border-slate-200, .border-gray-200,
+      .border-gray-300, .border-slate-300) { border-color: #394c65; }
+  :is(input:not([type=checkbox]):not([type=radio]), textarea, select) {
+    color: #f1f5f9;
+    background-color: #101b2c;
+  }
+  :is(.hover\:bg-slate-50, .hover\:bg-gray-50, .hover\:bg-slate-100):hover {
+    background-color: #24334b;
+  }
+  .text-blue-600:not(.bg-blue-50) { color: #93c5fd; }
+}
