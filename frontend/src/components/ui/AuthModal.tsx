@@ -71,7 +71,7 @@ export default function AuthModal() {
 
         <form onSubmit={handleSubmit} className="p-6 flex flex-col gap-4">
           {error && (
-            <div className="bg-red-50 text-red-600 p-3 rounded-md text-sm">
+            <div role="alert" className="bg-red-50 text-red-600 p-3 rounded-md text-sm">
               {error}
             </div>
           )}
